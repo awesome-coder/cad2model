@@ -1,0 +1,45 @@
+server:
+  port: 8080
+  compression:
+    enabled: true
+    mime-types: application/json,text/plain,application/octet-stream
+    min-response-size: 2048
+  tomcat:
+    # 上传被拒绝时 Tomcat 会吞掉剩余请求体，默认只吞 2MB，大文件会直接断连导致前端报网络错误
+    max-swallow-size: 256MB
+
+spring:
+  application:
+    name: cad2model
+  servlet:
+    multipart:
+      # 单文件上限 256MB；整个请求略大一些，给 multipart 边界留出余量，避免刚好 256MB 的文件被误拒
+      max-file-size: 256MB
+      max-request-size: 300MB
+      # 超过阈值直接写磁盘临时文件，避免 256MB 常驻堆内存
+      file-size-threshold: 16MB
+  jackson:
+    default-property-inclusion: non_null
+    serialization:
+      write-dates-as-timestamps: false
+
+logging:
+  level:
+    com.example.cad2model: INFO
+
+cad:
+  # 解析结果在内存中的保留时间（秒）
+  job-ttl-seconds: 1800
+  # 单文件最大字节数（256 * 1024 * 1024 = 268435456，单位是字节，不是 MB）
+  max-upload-bytes: 268435456
+  # 超大图纸：2D 预览返回的最大图元数，超出按等间隔抽样；3D 建模仍使用完整数据
+  max-preview-entities: 150000
+  # 单次三维网格的三角面上限（约对应 60 万顶点 / 20MB JSON），防止超大图纸把内存和浏览器打爆
+  max-triangles: 200000
+  # 曲线离散精度：圆弧/圆每 360 度切分的段数
+  curve-segments: 48
+  dwg:
+    # DWG 为闭源二进制格式，需借助外部转换器（ODA File Converter / LibreDWG / 中望等）
+    enabled: false
+    # 支持占位符 {in} {out}
+    command: ""
