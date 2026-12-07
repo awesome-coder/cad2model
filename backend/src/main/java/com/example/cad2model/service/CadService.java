@@ -269,8 +269,16 @@ public class CadService {
         String sheetId = request == null ? null : request.sheetId();
         double[] region = RegionFilter.normalize(request == null ? null : request.region());
         List<EntityDto> source = entitiesForSheet(job, sheetId);
-        // 框选区域：把图元裁剪到矩形内再拉伸，避免整张大图全量建模
-        List<EntityDto> scoped = region == null ? source : RegionFilter.clip(source, region);
+        // 框选区域：把图元裁剪到矩形内再拉伸；整图模式也裁到主视图范围，
+        // 避免少量远离主图的墙/楼板块把三维相机拉得很远。
+        List<EntityDto> scoped;
+        if (region != null) {
+            scoped = RegionFilter.clip(source, region);
+        } else {
+            double[] view = sheetId == null || sheetId.isBlank() || "all".equals(sheetId)
+                    ? job.preview.bbox() : findSheet(job, sheetId).bbox();
+            scoped = view == null ? source : RegionFilter.clip(source, view);
+        }
         if (region != null && scoped.isEmpty()) {
             throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY,
                     "所选区域内没有图元，请重新框选，或切换到包含该区域的图纸");

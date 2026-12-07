@@ -584,6 +584,38 @@ input[type='range'] {
   border-radius: 5px;
 }
 
+.viewer-legend {
+  position: absolute;
+  left: 10px;
+  top: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  max-width: calc(100% - 60px);
+  padding: 6px 8px;
+  background: rgba(11, 16, 22, 0.72);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  font-size: 10px;
+  color: #8fa3b6;
+  pointer-events: none;
+  backdrop-filter: blur(6px);
+}
+
+.viewer-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.viewer-legend i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
 .viewer-badge {
   left: auto;
   right: 10px;

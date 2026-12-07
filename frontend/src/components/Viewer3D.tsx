@@ -18,6 +18,10 @@ interface Bundle {
   controls: OrbitControls
   group: THREE.Group
   grid: THREE.GridHelper | null
+  ground: THREE.Mesh | null
+  keyLight: THREE.DirectionalLight
+  fillLight: THREE.DirectionalLight
+  lightTarget: THREE.Object3D
 }
 
 function disposeObject(root: THREE.Object3D) {
@@ -51,10 +55,33 @@ export default function Viewer3D({ mesh, loading, wireframe, emptyText }: Props)
     bundle.controls.target.copy(center)
     bundle.camera.position.set(
       center.x + size * 1.15,
-      center.y + size * 0.78,
-      center.z - size * 1.5,
+      center.y + size * 0.68,
+      center.z - size * 1.55,
     )
     bundle.controls.update()
+
+    // 主光跟随模型范围，阴影相机覆盖整个体量
+    bundle.lightTarget.position.copy(center)
+    bundle.keyLight.position.set(
+      center.x + size * 1.35,
+      center.y + size * 1.55,
+      center.z - size * 1.5,
+    )
+    bundle.fillLight.position.set(
+      center.x - size * 1.1,
+      center.y + size * 0.65,
+      center.z + size * 1.2,
+    )
+    const shadowCam = bundle.keyLight.shadow.camera
+    shadowCam.left = -size * 1.25
+    shadowCam.right = size * 1.25
+    shadowCam.top = size * 1.25
+    shadowCam.bottom = -size * 1.25
+    shadowCam.near = size * 0.01
+    shadowCam.far = size * 6
+    shadowCam.updateProjectionMatrix()
+    bundle.keyLight.shadow.bias = -0.0002
+    bundle.keyLight.shadow.normalBias = Math.max(size * 0.0004, 0.01)
   }
 
   // ---- 初始化场景（只执行一次）
@@ -71,6 +98,11 @@ export default function Viewer3D({ mesh, loading, wireframe, emptyText }: Props)
     const renderer = new THREE.WebGLRenderer({ antialias: true })
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
     renderer.setSize(host.clientWidth || 1, host.clientHeight || 1)
+    renderer.shadowMap.enabled = true
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap
+    renderer.toneMapping = THREE.ACESFilmicToneMapping
+    renderer.toneMappingExposure = 1.0
+    renderer.outputColorSpace = THREE.SRGBColorSpace
     host.appendChild(renderer.domElement)
 
     const controls = new OrbitControls(camera, renderer.domElement)
@@ -79,18 +111,36 @@ export default function Viewer3D({ mesh, loading, wireframe, emptyText }: Props)
     controls.maxPolarAngle = Math.PI * 0.495
     controls.screenSpacePanning = true
 
-    scene.add(new THREE.HemisphereLight(0xffffff, 0x27313c, 2.2))
-    const key = new THREE.DirectionalLight(0xffffff, 2.4)
-    key.position.set(6000, 12000, 8000)
-    scene.add(key)
-    const fill = new THREE.DirectionalLight(0x8ab4ff, 0.9)
-    fill.position.set(-9000, 6000, -7000)
-    scene.add(fill)
+    scene.add(new THREE.HemisphereLight(0xeef4ff, 0x1a222b, 1.35))
+    const lightTarget = new THREE.Object3D()
+    scene.add(lightTarget)
+
+    const keyLight = new THREE.DirectionalLight(0xfff0dc, 2.65)
+    keyLight.castShadow = true
+    keyLight.shadow.mapSize.set(2048, 2048)
+    keyLight.shadow.radius = 4
+    keyLight.target = lightTarget
+    scene.add(keyLight)
+
+    const fillLight = new THREE.DirectionalLight(0x9bb8ff, 0.4)
+    fillLight.target = lightTarget
+    scene.add(fillLight)
 
     const group = new THREE.Group()
     scene.add(group)
 
-    const bundle: Bundle = { scene, camera, renderer, controls, group, grid: null }
+    const bundle: Bundle = {
+      scene,
+      camera,
+      renderer,
+      controls,
+      group,
+      grid: null,
+      ground: null,
+      keyLight,
+      fillLight,
+      lightTarget,
+    }
     bundleRef.current = bundle
 
     let raf = 0
@@ -116,6 +166,11 @@ export default function Viewer3D({ mesh, loading, wireframe, emptyText }: Props)
       cancelAnimationFrame(raf)
       ro.disconnect()
       disposeObject(group)
+      if (bundle.ground) {
+        bundle.scene.remove(bundle.ground)
+        disposeObject(bundle.ground)
+        bundle.ground = null
+      }
       controls.dispose()
       renderer.dispose()
       if (renderer.domElement.parentElement === host) host.removeChild(renderer.domElement)
@@ -138,6 +193,11 @@ export default function Viewer3D({ mesh, loading, wireframe, emptyText }: Props)
       bundle.scene.remove(bundle.grid)
       bundle.grid.geometry.dispose()
       bundle.grid = null
+    }
+    if (bundle.ground) {
+      bundle.scene.remove(bundle.ground)
+      disposeObject(bundle.ground)
+      bundle.ground = null
     }
     materialRef.current = null
     if (!mesh || mesh.vertexCount === 0) return
@@ -169,14 +229,17 @@ export default function Viewer3D({ mesh, loading, wireframe, emptyText }: Props)
 
     const material = new THREE.MeshStandardMaterial({
       vertexColors: true,
-      roughness: 0.82,
-      metalness: 0.04,
+      roughness: 0.9,
+      metalness: 0.02,
       side: THREE.DoubleSide,
       flatShading: true,
       wireframe,
     })
     materialRef.current = material
-    bundle.group.add(new THREE.Mesh(geometry, material))
+    const model = new THREE.Mesh(geometry, material)
+    model.castShadow = true
+    model.receiveShadow = true
+    bundle.group.add(model)
 
     if (mesh.bbox) {
       bboxRef.current = mesh.bbox
@@ -184,8 +247,29 @@ export default function Viewer3D({ mesh, loading, wireframe, emptyText }: Props)
       const cx = (minX + maxX) / 2
       const cy = (minY + maxY) / 2
       const size = Math.max(maxX - minX, maxY - minY, 1)
-      const grid = new THREE.GridHelper(size * 3, 30, 0x33475b, 0x1e2b36)
+
+      // 地面承接阴影，避免模型“悬空”，同时保留很淡的网格作为尺度参考
+      const groundGeo = new THREE.PlaneGeometry(size * 3.2, size * 3.2)
+      // 只用阴影承接面：保持深色背景，不额外铺一块亮色地面
+      const groundMat = new THREE.ShadowMaterial({
+        color: 0x000000,
+        opacity: 0.5,
+        transparent: true,
+        depthWrite: false,
+      })
+      const ground = new THREE.Mesh(groundGeo, groundMat)
+      ground.rotation.x = -Math.PI / 2
+      ground.position.set(cx, minZ - Math.max(size * 0.002, 0.01), -cy)
+      ground.receiveShadow = true
+      bundle.scene.add(ground)
+      bundle.ground = ground
+
+      const grid = new THREE.GridHelper(size * 3, 40, 0x395064, 0x20303c)
       grid.position.set(cx, minZ, -cy)
+      const gridMaterial = grid.material as THREE.LineBasicMaterial
+      gridMaterial.transparent = true
+      gridMaterial.opacity = 0.35
+      gridMaterial.depthWrite = false
       bundle.scene.add(grid)
       bundle.grid = grid
       frame(mesh.bbox)
@@ -209,6 +293,17 @@ export default function Viewer3D({ mesh, loading, wireframe, emptyText }: Props)
           ⤢
         </button>
       </div>
+      {mesh && (
+        <div className="viewer-legend">
+          <span><i style={{ background: '#e8e5de' }} />内墙</span>
+          <span><i style={{ background: '#dbd9d1' }} />外墙</span>
+          <span><i style={{ background: '#ccc9c2' }} />楼板</span>
+          <span><i style={{ background: '#0a1a24' }} />玻璃</span>
+          <span><i style={{ background: '#212428' }} />窗框</span>
+          <span><i style={{ background: '#54301c' }} />门</span>
+          <span><i style={{ background: '#421717' }} />柱/基座</span>
+        </div>
+      )}
       {loading && <div className="viewer-badge">正在生成三维模型…</div>}
       {!loading && mesh && (
         <div className="viewer-badge">

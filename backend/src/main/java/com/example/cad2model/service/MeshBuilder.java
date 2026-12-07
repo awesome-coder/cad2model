@@ -11,17 +11,19 @@ import java.util.Map;
  */
 public class MeshBuilder {
 
-    // 建筑风格配色：白墙、浅灰楼板、深色基座/柱、深色玻璃与木门
-    public static final float[] COLOR_WALL = {0.87f, 0.88f, 0.90f};
-    public static final float[] COLOR_WALL_OUTER = {0.93f, 0.94f, 0.95f};
-    public static final float[] COLOR_WALL_BASE = {0.30f, 0.11f, 0.12f};
-    public static final float[] COLOR_SLAB = {0.74f, 0.76f, 0.79f};
-    public static final float[] COLOR_GLASS = {0.09f, 0.16f, 0.21f};
-    public static final float[] COLOR_FRAME = {0.96f, 0.96f, 0.96f};
-    public static final float[] COLOR_DOOR = {0.34f, 0.21f, 0.12f};
-    public static final float[] COLOR_COLUMN = {0.42f, 0.14f, 0.13f};
-    public static final float[] COLOR_TOP = {0.90f, 0.91f, 0.93f};
-    public static final float[] COLOR_BOTTOM = {0.42f, 0.44f, 0.47f};
+    // 建筑风格配色：暖白墙体、浅灰楼板、深色基座/柱、深色窗框与玻璃、木门
+    public static final float[] COLOR_WALL = {0.91f, 0.90f, 0.87f};
+    public static final float[] COLOR_WALL_OUTER = {0.86f, 0.85f, 0.82f};
+    public static final float[] COLOR_WALL_BASE = {0.23f, 0.08f, 0.09f};
+    public static final float[] COLOR_SLAB = {0.80f, 0.79f, 0.76f};
+    public static final float[] COLOR_SLAB_EDGE = {0.62f, 0.62f, 0.60f};
+    public static final float[] COLOR_GLASS = {0.04f, 0.10f, 0.14f};
+    public static final float[] COLOR_FRAME = {0.13f, 0.14f, 0.16f};
+    public static final float[] COLOR_DOOR = {0.33f, 0.19f, 0.11f};
+    public static final float[] COLOR_COLUMN = {0.26f, 0.09f, 0.09f};
+    public static final float[] COLOR_CURTAIN = {0.22f, 0.25f, 0.28f};
+    public static final float[] COLOR_TOP = {0.92f, 0.91f, 0.88f};
+    public static final float[] COLOR_BOTTOM = {0.28f, 0.29f, 0.31f};
     public static final float[] COLOR_FACE = {0.72f, 0.79f, 0.86f};
     public static final double[] UP = {0, 0, 1};
     public static final double[] DOWN = {0, 0, -1};

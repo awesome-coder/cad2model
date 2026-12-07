@@ -102,7 +102,7 @@ public class ExtrusionService {
                         break;
                     }
                     if (addPrism(mb, slab, z0, z0 + slabThickness,
-                            MeshBuilder.COLOR_SLAB, MeshBuilder.COLOR_SLAB, MeshBuilder.COLOR_BOTTOM)) {
+                            MeshBuilder.COLOR_SLAB_EDGE, MeshBuilder.COLOR_SLAB, MeshBuilder.COLOR_BOTTOM)) {
                         slabCount++;
                     }
                 }
@@ -485,7 +485,9 @@ public class ExtrusionService {
                                         double factor) {
         if (loop != null) {
             List<double[]> ring = loop.ring();
-            float[] color = loop.outer()
+            float[] color = isCurtainWallLayer(e.layer())
+                    ? MeshBuilder.COLOR_CURTAIN
+                    : loop.outer()
                     ? (ground ? MeshBuilder.COLOR_WALL_BASE : MeshBuilder.COLOR_WALL_OUTER)
                     : MeshBuilder.COLOR_WALL;
             for (int i = 0; i < ring.size(); i++) {
@@ -496,12 +498,14 @@ public class ExtrusionService {
             }
             return;
         }
+        float[] wallColor = isCurtainWallLayer(e.layer())
+                ? MeshBuilder.COLOR_CURTAIN : MeshBuilder.COLOR_WALL;
         if ("POLYLINE".equals(e.type()) && !e.closed() && e.points().size() >= 2) {
-            buildWallWithOpenings(mb, e.points(), thickness, z0, z1, MeshBuilder.COLOR_WALL, openings, factor);
+            buildWallWithOpenings(mb, e.points(), thickness, z0, z1, wallColor, openings, factor);
             return;
         }
         if ("LINE".equals(e.type()) && e.points().size() >= 2) {
-            buildWallWithOpenings(mb, e.points(), thickness, z0, z1, MeshBuilder.COLOR_WALL, openings, factor);
+            buildWallWithOpenings(mb, e.points(), thickness, z0, z1, wallColor, openings, factor);
             return;
         }
         if ("ARC".equals(e.type()) && e.radius() != null && e.radius() > 0) {
@@ -739,6 +743,11 @@ public class ExtrusionService {
     private static boolean isColumnLayer(String layer) {
         String l = upper(layer);
         return l.contains("COLUMN") || l.contains("柱");
+    }
+
+    private static boolean isCurtainWallLayer(String layer) {
+        String l = upper(layer);
+        return l.contains("幕墙") || l.contains("CURTAIN");
     }
 
     private static boolean isStructureLayer(String layer) {
