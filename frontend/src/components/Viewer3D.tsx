@@ -40,37 +40,88 @@ export default function Viewer3D({ mesh, loading, wireframe, emptyText }: Props)
   const materialRef = useRef<THREE.MeshStandardMaterial | null>(null)
   const bboxRef = useRef<number[] | null>(null)
 
-  /** 导出当前 3D 视图：SVG 内嵌 JPEG 渲染图，体积小且所见即所得。 */
+  /** 导出透明背景的当前 3D 视图：只保留模型，SVG 内嵌 PNG。 */
   const exportSvg = () => {
     const bundle = bundleRef.current
     if (!bundle) return
     const canvas = bundle.renderer.domElement
     if (!canvas.width || !canvas.height) return
-    bundle.renderer.render(bundle.scene, bundle.camera)
 
-    const cssW = canvas.clientWidth || canvas.width
-    const cssH = canvas.clientHeight || canvas.height
-    const limitW = Math.min(1600, window.screen?.availWidth || 1600)
-    const limitH = Math.min(1000, window.screen?.availHeight || 1000)
-    const scale = Math.min(2, limitW / cssW, limitH / cssH)
-    const outW = Math.max(1, Math.round(cssW * scale))
-    const outH = Math.max(1, Math.round(cssH * scale))
+    const prevBackground = bundle.scene.background
+    const prevGrid = bundle.grid?.visible
+    const prevGround = bundle.ground?.visible
+    let out: HTMLCanvasElement | null = null
+    try {
+      // 临时隐藏背景、网格和阴影承接面，只渲染模型本体
+      bundle.scene.background = null
+      bundle.renderer.setClearColor(0x000000, 0)
+      if (bundle.grid) bundle.grid.visible = false
+      if (bundle.ground) bundle.ground.visible = false
+      bundle.renderer.render(bundle.scene, bundle.camera)
 
-    const out = document.createElement('canvas')
-    out.width = outW
-    out.height = outH
-    const ctx = out.getContext('2d')
-    if (!ctx) return
-    ctx.imageSmoothingEnabled = true
-    ctx.imageSmoothingQuality = 'high'
-    ctx.drawImage(canvas, 0, 0, outW, outH)
-    const jpeg = out.toDataURL('image/jpeg', 0.9)
+      const cssW = canvas.clientWidth || canvas.width
+      const cssH = canvas.clientHeight || canvas.height
+      const limitW = Math.min(1600, window.screen?.availWidth || 1600)
+      const limitH = Math.min(1000, window.screen?.availHeight || 1000)
+      const scale = Math.min(2, limitW / cssW, limitH / cssH)
+      const drawW = Math.max(1, Math.round(cssW * scale))
+      const drawH = Math.max(1, Math.round(cssH * scale))
 
+      const raw = document.createElement('canvas')
+      raw.width = drawW
+      raw.height = drawH
+      const rawCtx = raw.getContext('2d')
+      if (!rawCtx) return
+      rawCtx.imageSmoothingEnabled = true
+      rawCtx.imageSmoothingQuality = 'high'
+      rawCtx.drawImage(canvas, 0, 0, drawW, drawH)
+
+      // 裁掉透明边，SVG 尺寸更紧凑
+      const pixels = rawCtx.getImageData(0, 0, drawW, drawH).data
+      let minX = drawW
+      let minY = drawH
+      let maxX = -1
+      let maxY = -1
+      for (let y = 0; y < drawH; y++) {
+        for (let x = 0; x < drawW; x++) {
+          if (pixels[(y * drawW + x) * 4 + 3] > 8) {
+            if (x < minX) minX = x
+            if (y < minY) minY = y
+            if (x > maxX) maxX = x
+            if (y > maxY) maxY = y
+          }
+        }
+      }
+      if (maxX < minX || maxY < minY) return
+      const pad = 12
+      const cropX = Math.max(0, minX - pad)
+      const cropY = Math.max(0, minY - pad)
+      const cropW = Math.min(drawW, maxX + pad + 1) - cropX
+      const cropH = Math.min(drawH, maxY + pad + 1) - cropY
+
+      out = document.createElement('canvas')
+      out.width = cropW
+      out.height = cropH
+      const outCtx = out.getContext('2d')
+      if (!outCtx) return
+      outCtx.imageSmoothingEnabled = true
+      outCtx.imageSmoothingQuality = 'high'
+      outCtx.drawImage(raw, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH)
+    } finally {
+      bundle.scene.background = prevBackground
+      if (bundle.grid) bundle.grid.visible = prevGrid ?? true
+      if (bundle.ground) bundle.ground.visible = prevGround ?? true
+      bundle.renderer.setClearColor(0x0b1016, 1)
+      bundle.renderer.render(bundle.scene, bundle.camera)
+    }
+    if (!out) return
+
+    const png = out.toDataURL('image/png')
     const svg = [
       '<?xml version="1.0" encoding="UTF-8"?>',
-      `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${outW}" height="${outH}" viewBox="0 0 ${outW} ${outH}">`,
+      `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${out.width}" height="${out.height}" viewBox="0 0 ${out.width} ${out.height}">`,
       '<title>CAD2Model 3D 视图</title>',
-      `<image width="${outW}" height="${outH}" xlink:href="${jpeg}"/>`,
+      `<image width="${out.width}" height="${out.height}" xlink:href="${png}"/>`,
       '</svg>',
     ].join('\n')
     const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' })
@@ -147,7 +198,7 @@ export default function Viewer3D({ mesh, loading, wireframe, emptyText }: Props)
     const camera = new THREE.PerspectiveCamera(45, 1, 1, 100000)
     camera.position.set(8000, 7000, 10000)
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true })
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true })
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
     renderer.setSize(host.clientWidth || 1, host.clientHeight || 1)
     renderer.shadowMap.enabled = true
@@ -335,7 +386,7 @@ export default function Viewer3D({ mesh, loading, wireframe, emptyText }: Props)
   return (
     <div className="viewer viewer-3d" ref={hostRef}>
       <div className="viewer-toolbar">
-        <button type="button" title="导出当前 3D 视图为 SVG（内嵌渲染图，体积小）" onClick={exportSvg}>
+        <button type="button" title="导出当前 3D 视图为 SVG（透明背景，仅模型）" onClick={exportSvg}>
           SVG
         </button>
         <button
