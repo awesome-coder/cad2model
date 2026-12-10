@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import type { MeshPayload } from '../lib/types'
+import { buildVectorSvg } from '../lib/vector3d'
 
 interface Props {
   mesh: MeshPayload | null
@@ -39,6 +40,33 @@ export default function Viewer3D({ mesh, loading, wireframe, emptyText }: Props)
   const bundleRef = useRef<Bundle | null>(null)
   const materialRef = useRef<THREE.MeshStandardMaterial | null>(null)
   const bboxRef = useRef<number[] | null>(null)
+
+  const downloadSvg = (svg: string, filename: string) => {
+    const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = filename
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 1500)
+  }
+
+  /** 从 3D 网格投影出纯矢量 2D 线稿（轮廓/折角边 + 隐藏线消除）。 */
+  const exportVectorSvg = () => {
+    const bundle = bundleRef.current
+    if (!bundle || !mesh) return
+    const aspect = bundle.camera.aspect || 1
+    let height = 1000
+    let width = Math.round(height * aspect)
+    if (width > 1400) {
+      width = 1400
+      height = Math.round(width / aspect)
+    }
+    const svg = buildVectorSvg(mesh, bundle.camera, width, height)
+    downloadSvg(svg, 'cad2model-3d-vector.svg')
+  }
 
   /** 导出透明背景的当前 3D 视图：只保留模型，SVG 内嵌 PNG。 */
   const exportSvg = () => {
@@ -386,6 +414,9 @@ export default function Viewer3D({ mesh, loading, wireframe, emptyText }: Props)
   return (
     <div className="viewer viewer-3d" ref={hostRef}>
       <div className="viewer-toolbar">
+        <button type="button" title="根据 3D 模型投影生成纯矢量 2D 线稿 SVG（非 DXF 原始线条）" onClick={exportVectorSvg}>
+          线稿
+        </button>
         <button type="button" title="导出当前 3D 视图为 SVG（透明背景，仅模型）" onClick={exportSvg}>
           SVG
         </button>

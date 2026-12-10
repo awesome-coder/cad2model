@@ -58,6 +58,7 @@ npm run dev
 | `2f.dxf` | 128.7MB 真实 2F 图纸（12.2 万图元，含大量家具/设备/标注块） |
 | `2f-preview.png` | NanoDXF 解析后的 2F 平面（默认只显示建筑图层） |
 | `2f-3d-preview.png` | 2F 解析后「整图转 3D」效果（15,268 三角面） |
+| `3d-vector-preview.png` | 由 3D 模型投影生成的纯矢量线稿（透明背景） |
 | `multi-sheet-demo.dxf` | **3 张图框横排**，用于体验自动拆分为 3 张图纸、标题栏命名、逐张查看 |
 | `multi-layout-demo.dxf` | **2 个布局视口**，用于体验按布局拆分 |
 
@@ -138,7 +139,9 @@ SVG 导出会按 `maxWidth` / `maxHeight` 等比缩放到屏幕内（默认 1920
 
 超大图纸的处理策略：
 
-- **3D SVG 导出**：三维视图右上角工具栏的 `SVG` 按钮导出当前视角，**透明背景、只保留模型**（自动隐藏背景、网格和阴影承接面，并裁掉透明边）。SVG 内嵌 PNG，示例约 637×386、**约 380KB**，适合报告/文档。它是“透明渲染图 SVG”，不是可编辑的矢量线稿；若需要纯矢量线框可后续增加。
+- **3D SVG 导出**（三维视图右上角）：
+  - `线稿`：从 3D 网格投影生成**纯矢量 2D 线稿**（当前相机方向，轮廓/折角边 + 软件深度缓冲隐藏线消除，透明背景），示例约 722×1000、**约 10KB**，不是 DXF 原始线条；隐藏线是深度缓冲近似，极薄/共面结构可能有少量漏线；
+  - `SVG`：当前视角的**透明渲染图** SVG（只保留模型，内嵌 PNG，示例约 380KB），适合需要保留材质/阴影的文档。
 - **2D 预览**只返回 15 万抽样图元，`ParseResult.totalEntities` 是完整数量，界面「统计 / 警告」会提示；3D 建模与 SVG 导出仍使用服务端缓存的**完整**图元。
 - **3D 网格**达到 20 万面即截断，`stats.truncated=true`，前端提示关闭部分图层或调大 `cad.max-triangles`。
 - 前端上传改用 XHR 显示真实进度，2D Canvas 做视口裁剪 + 每 2000 图元分批 `stroke()`，几十万图元不会卡死浏览器。
@@ -242,6 +245,7 @@ cad2model/
 │       ├── web/CadController.java       # REST 接口
 │       └── demo/DemoDxfFactory.java     # 内置示例图纸生成
 └── frontend/src/
+    ├── lib/vector3d.ts          # 3D 网格 → 纯矢量线稿（深度缓冲隐藏线）
     ├── App.tsx                  # 布局 / 状态 / 参数与图纸联动
     ├── components/SheetPanel.tsx # 图纸列表 + 拆分方式切换
     ├── components/Viewer2D.tsx  # Canvas 2D：平移缩放、图层过滤、图纸边框叠加
