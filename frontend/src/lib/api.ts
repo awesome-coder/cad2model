@@ -92,6 +92,15 @@ export function exportUrl(
     // 框选区域只影响三维导出；SVG 仍导出整张二维图
     if (params.region) query.set('region', params.region.join(','))
   }
+  if (type === 'svg') {
+    // 导出尺寸不超过当前屏幕，viewBox 仍保留完整图纸坐标
+    const screenW = typeof window !== 'undefined' ? window.screen?.availWidth || window.innerWidth : 1920
+    const screenH = typeof window !== 'undefined' ? window.screen?.availHeight || window.innerHeight : 1080
+    const viewW = typeof window !== 'undefined' ? window.innerWidth || screenW : screenW
+    const viewH = typeof window !== 'undefined' ? window.innerHeight || screenH : screenH
+    query.set('maxWidth', String(Math.max(1, Math.round(Math.min(screenW, viewW)))))
+    query.set('maxHeight', String(Math.max(1, Math.round(Math.min(screenH, viewH)))))
+  }
   if (sheetId && sheetId !== 'all' && type !== 'dxf') {
     query.set('sheetId', sheetId)
   }

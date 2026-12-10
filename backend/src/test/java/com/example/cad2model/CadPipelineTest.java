@@ -101,6 +101,19 @@ class CadPipelineTest {
         String svg = new String(SvgExporter.export(forSvg), StandardCharsets.UTF_8);
         assertTrue(svg.contains("<svg"));
         assertTrue(svg.contains("<polyline") || svg.contains("<polygon"));
+
+        java.util.regex.Matcher defaultSize = java.util.regex.Pattern
+                .compile("width=\"(\\d+)\" height=\"(\\d+)\"").matcher(svg);
+        assertTrue(defaultSize.find(), "SVG 应带 width/height");
+        assertTrue(Integer.parseInt(defaultSize.group(1)) <= 1920, "默认 SVG 宽度不应超过 1920");
+        assertTrue(Integer.parseInt(defaultSize.group(2)) <= 1080, "默认 SVG 高度不应超过 1080");
+
+        String smallSvg = new String(SvgExporter.export(forSvg, 800, 600), StandardCharsets.UTF_8);
+        java.util.regex.Matcher size = java.util.regex.Pattern
+                .compile("width=\"(\\d+)\" height=\"(\\d+)\"").matcher(smallSvg);
+        assertTrue(size.find(), "SVG 应带 width/height");
+        assertTrue(Integer.parseInt(size.group(1)) <= 800, "导出宽度不能超过屏幕宽度");
+        assertTrue(Integer.parseInt(size.group(2)) <= 600, "导出高度不能超过屏幕高度");
     }
 
     @Test

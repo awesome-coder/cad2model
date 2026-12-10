@@ -99,7 +99,9 @@ public class CadController {
                                          @RequestParam(required = false) String sheetId,
                                          @RequestParam(required = false) String region,
                                          @RequestParam(required = false) Integer floors,
-                                         @RequestParam(required = false) Double slabThickness) {
+                                         @RequestParam(required = false) Double slabThickness,
+                                         @RequestParam(required = false) Integer maxWidth,
+                                         @RequestParam(required = false) Integer maxHeight) {
         ParseResult result = cadService.require(jobId);
         List<Double> regionValues = parseRegion(region);
         String base = baseName(result.fileName());
@@ -124,7 +126,7 @@ public class CadController {
                 mediaType = "model/gltf-binary";
             }
             case "svg" -> {
-                data = SvgExporter.export(cadService.fullResult(jobId, sheetId));
+                data = SvgExporter.export(cadService.fullResult(jobId, sheetId), maxWidth, maxHeight);
                 mediaType = "image/svg+xml";
             }
             case "dxf" -> {

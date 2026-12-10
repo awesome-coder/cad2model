@@ -98,6 +98,8 @@ npm run dev
 
 `/convert` 与 `/demo` 的响应里也带轻量 `sheets`（id / 名称 / bbox / 图元数 / 来源）、`sheetMode`、`sheetNotice`，前端无需额外请求就能先显示图纸数量。
 
+SVG 导出会按 `maxWidth` / `maxHeight` 等比缩放到屏幕内（默认 1920×1080；前端取 `min(screen.availWidth, innerWidth)`），`viewBox` 仍保留完整图纸坐标，矢量细节不损失，只是显示尺寸不再几万像素。
+
 ## 真实图纸兼容性（对齐 CAD 快速看图）
 
 处理大图纸时，解析/视图行为尽量与 CAD 快速看图等查看器一致：
@@ -164,7 +166,7 @@ npm run dev
 | POST | `/api/cad/{jobId}/mesh` | 生成三维网格（JSON），body 见下；可带 `sheetId` / `region` 只拉伸某张图纸或某个框选区域 |
 | GET | `/api/cad/{jobId}/export/obj` | 导出 OBJ（可带 `height` / `thickness` / `floors` / `slabThickness` / `sheetId` / `region`） |
 | GET | `/api/cad/{jobId}/export/glb` | 导出二进制 glTF 2.0（可带 `floors` / `slabThickness` / `sheetId` / `region`） |
-| GET | `/api/cad/{jobId}/export/svg` | 导出二维矢量图（白底，可带 `sheetId`） |
+| GET | `/api/cad/{jobId}/export/svg` | 导出二维矢量图（白底，可带 `sheetId` / `maxWidth` / `maxHeight`；默认不超过 1920×1080，前端按当前屏幕尺寸传参） |
 | GET | `/api/cad/{jobId}/export/dxf` | 下载原始 DXF |
 
 拉伸参数（单位统一为 mm）：

@@ -16,6 +16,14 @@ public final class SvgExporter {
     }
 
     public static byte[] export(ParseResult result) {
+        return export(result, 1920, 1080);
+    }
+
+    /**
+     * @param maxWidth  导出 SVG 的最大显示宽度（CSS px），null / <=0 时用 1920
+     * @param maxHeight 导出 SVG 的最大显示高度（CSS px），null / <=0 时用 1080
+     */
+    public static byte[] export(ParseResult result, Integer maxWidth, Integer maxHeight) {
         double[] bbox = result.bbox();
         if (bbox == null) {
             throw new IllegalStateException("图纸为空，无法导出 SVG");
@@ -26,12 +34,21 @@ public final class SvgExporter {
         double stroke = Math.max(w, h) / 1200.0;
         double maxY = bbox[3] + pad;
 
+        double drawW = w + pad * 2;
+        double drawH = h + pad * 2;
+        int limitW = maxWidth == null || maxWidth <= 0 ? 1920 : maxWidth;
+        int limitH = maxHeight == null || maxHeight <= 0 ? 1080 : maxHeight;
+        // 只缩不裁：按比例缩放到屏幕内；viewBox 保持图纸坐标，矢量细节不丢失
+        double scale = Math.min((double) limitW / drawW, (double) limitH / drawH);
+        int outW = Math.max(1, (int) Math.floor(drawW * scale));
+        int outH = Math.max(1, (int) Math.floor(drawH * scale));
+
         StringBuilder sb = new StringBuilder(1 << 16);
         sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
         sb.append(String.format(Locale.ROOT,
                 "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"%.3f %.3f %.3f %.3f\" "
-                        + "width=\"%.0f\" height=\"%.0f\">\n",
-                bbox[0] - pad, bbox[1] - pad, w + pad * 2, h + pad * 2, w + pad * 2, h + pad * 2));
+                        + "width=\"%d\" height=\"%d\">\n",
+                bbox[0] - pad, bbox[1] - pad, drawW, drawH, outW, outH));
         sb.append("<rect x=\"").append(fmt(bbox[0] - pad)).append("\" y=\"").append(fmt(bbox[1] - pad))
                 .append("\" width=\"").append(fmt(w + pad * 2)).append("\" height=\"").append(fmt(h + pad * 2))
                 .append("\" fill=\"#ffffff\"/>\n");
