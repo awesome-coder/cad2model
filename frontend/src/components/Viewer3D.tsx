@@ -40,24 +40,76 @@ export default function Viewer3D({ mesh, loading, wireframe, emptyText }: Props)
   const materialRef = useRef<THREE.MeshStandardMaterial | null>(null)
   const bboxRef = useRef<number[] | null>(null)
 
-  const frame = (bbox: number[]) => {
+  /** 导出当前 3D 视图：SVG 内嵌 JPEG 渲染图，体积小且所见即所得。 */
+  const exportSvg = () => {
     const bundle = bundleRef.current
+    if (!bundle) return
+    const canvas = bundle.renderer.domElement
+    if (!canvas.width || !canvas.height) return
+    bundle.renderer.render(bundle.scene, bundle.camera)
+
+    const cssW = canvas.clientWidth || canvas.width
+    const cssH = canvas.clientHeight || canvas.height
+    const limitW = Math.min(1600, window.screen?.availWidth || 1600)
+    const limitH = Math.min(1000, window.screen?.availHeight || 1000)
+    const scale = Math.min(2, limitW / cssW, limitH / cssH)
+    const outW = Math.max(1, Math.round(cssW * scale))
+    const outH = Math.max(1, Math.round(cssH * scale))
+
+    const out = document.createElement('canvas')
+    out.width = outW
+    out.height = outH
+    const ctx = out.getContext('2d')
+    if (!ctx) return
+    ctx.imageSmoothingEnabled = true
+    ctx.imageSmoothingQuality = 'high'
+    ctx.drawImage(canvas, 0, 0, outW, outH)
+    const jpeg = out.toDataURL('image/jpeg', 0.9)
+
+    const svg = [
+      '<?xml version="1.0" encoding="UTF-8"?>',
+      `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${outW}" height="${outH}" viewBox="0 0 ${outW} ${outH}">`,
+      '<title>CAD2Model 3D 视图</title>',
+      `<image width="${outW}" height="${outH}" xlink:href="${jpeg}"/>`,
+      '</svg>',
+    ].join('\n')
+    const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = 'cad2model-3d.svg'
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 1500)
+  }
+
+  const frame = (bbox: number[]) => {    const bundle = bundleRef.current
     if (!bundle) return
     const [minX, minY, minZ, maxX, maxY, maxZ] = bbox
     const cx = (minX + maxX) / 2
     const cy = (minY + maxY) / 2
     const cz = (minZ + maxZ) / 2
     const size = Math.max(maxX - minX, maxY - minY, maxZ - minZ, 1)
-    const center = new THREE.Vector3(cx, cz, -cy)
-    bundle.camera.near = Math.max(size / 4000, 0.01)
-    bundle.camera.far = size * 60
-    bundle.camera.updateProjectionMatrix()
-    bundle.controls.target.copy(center)
-    bundle.camera.position.set(
-      center.x + size * 1.15,
-      center.y + size * 0.68,
-      center.z - size * 1.55,
+    const radius = Math.max(
+      Math.sqrt(
+        (maxX - minX) * (maxX - minX)
+          + (maxY - minY) * (maxY - minY)
+          + (maxZ - minZ) * (maxZ - minZ),
+      ) / 2,
+      1,
     )
+    const center = new THREE.Vector3(cx, cz, -cy)
+    // 用包围球 + 水平/垂直 FOV 拟合，避免宽而矮的模型（如单层平面）左右被裁掉
+    const vFov = THREE.MathUtils.degToRad(bundle.camera.fov)
+    const hFov = 2 * Math.atan(Math.tan(vFov / 2) * bundle.camera.aspect)
+    const fitDistance = radius / Math.sin(Math.min(vFov, hFov) / 2) * 1.08
+    const dir = new THREE.Vector3(1.15, 0.68, -1.55).normalize()
+    bundle.controls.target.copy(center)
+    bundle.camera.position.copy(center).addScaledVector(dir, fitDistance)
+    bundle.camera.near = Math.max(radius / 2000, 0.01)
+    bundle.camera.far = fitDistance + radius * 6
+    bundle.camera.updateProjectionMatrix()
     bundle.controls.update()
 
     // 主光跟随模型范围，阴影相机覆盖整个体量
@@ -95,7 +147,7 @@ export default function Viewer3D({ mesh, loading, wireframe, emptyText }: Props)
     const camera = new THREE.PerspectiveCamera(45, 1, 1, 100000)
     camera.position.set(8000, 7000, 10000)
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true })
+    const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true })
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
     renderer.setSize(host.clientWidth || 1, host.clientHeight || 1)
     renderer.shadowMap.enabled = true
@@ -283,6 +335,9 @@ export default function Viewer3D({ mesh, loading, wireframe, emptyText }: Props)
   return (
     <div className="viewer viewer-3d" ref={hostRef}>
       <div className="viewer-toolbar">
+        <button type="button" title="导出当前 3D 视图为 SVG（内嵌渲染图，体积小）" onClick={exportSvg}>
+          SVG
+        </button>
         <button
           type="button"
           title="重置视角"
