@@ -2,6 +2,8 @@
 
 上传 DXF（可选 DWG）→ 后端解析为归一化二维图元，并**自动识别其中包含的若干张图纸** → 前端 Canvas 总览 / 逐张查看；**默认先只转二维**，在二维图上框选一块区域后，后端只把该区域内的图元裁剪并拉伸为**建筑风格的多层三维体量**（白墙、楼板线脚、深色基座、门窗真实开洞）→ three.js 三维预览，可导出 **OBJ / GLB / 2D SVG / 3D SVG**。需要整张图纸时可在「三维范围」面板显式点「整图转 3D」；楼层数由参数控制。
 
+另外内置 **SVG → 3D 工控场景**：点右上角 `SVG → 3D`，上传厂区总平面 SVG，自动识别建筑、楼层、设备、管线并生成工控风格三维场景。
+
 - 后端：Java 17 + Spring Boot 3.5（Maven）
 - 前端：React 18 + TypeScript + Vite + three.js
 - DXF 解析：**NanoDXF 1.9.0**（纯 Java，自动编码检测、INSERT 递归展开、OCS/WCS、容错；JTS 几何）
@@ -60,6 +62,7 @@ npm run dev
 | `2f-3d-preview.png` | 2F 解析后「整图转 3D」效果（15,268 三角面） |
 | `3d-vector-preview.png` | 由 3D 模型投影生成的纯矢量线稿（透明背景） |
 | `3d-color-preview.png` | 由 3D 模型生成彩色纯矢量立体图（面填充 + 线稿叠加） |
+| `svg3d-demo.png` | SVG 自动生成工控风格 3D 厂区场景 |
 | `multi-sheet-demo.dxf` | **3 张图框横排**，用于体验自动拆分为 3 张图纸、标题栏命名、逐张查看 |
 | `multi-layout-demo.dxf` | **2 个布局视口**，用于体验按布局拆分 |
 
@@ -113,6 +116,21 @@ SVG 导出会按 `maxWidth` / `maxHeight` 等比缩放到屏幕内（默认 1920
 - **初始视图优先结构墙**：2D 初始 fit 优先使用 `A-WALL / S-WALL / WALL` 图层范围，避免少量远离主图的标注/家具块把建筑平面缩成一个点。
 - **警告汇总**：缺失块引用、未展开 INSERT 等重复提示会合并，不再刷屏几百条。
 - **大文件预览**：仍按 `cad.max-preview-entities` 等间隔抽样 2D 预览，完整图元保留在服务端用于 3D/导出。
+
+## SVG 自动生成 3D 工控场景
+
+点右上角 `SVG → 3D` 打开独立工作台，上传厂区/车间总平面 SVG（纯矢量），自动生成工控行业风格三维场景：
+
+- **建筑**：面积较大的闭合轮廓自动拉伸为多层体块，带楼板线脚和角柱；
+- **楼层**：优先从图形内文字识别 `3F` / `3层` 等楼层数，否则使用左侧「默认楼层」；
+- **设备**：较小的闭合矩形/多边形/圆形拉伸为设备，橙/青/钢蓝工业配色，圆形按储罐/筒体处理；
+- **管线**：开放折线/长线生成架空管廊和支腿；
+- **风格**：深蓝背景、青蓝轮廓、橙色设备、钢结构色，沿用 3D 视图的阴影/地面；
+- **交互**：楼层、层高、设备高度可实时调整；可继续用 3D 视图的 `彩绘` / `线稿` / `SVG` 导出。
+
+识别规则是前端启发式：优先看 `data-role="building|equipment|pipe|site"`，再看 `id/class` 中的建筑/设备/管线关键字，最后按闭合面积和尺寸分类。纯线稿 SVG（只有离散线段、没有闭合轮廓）不包含足够语义，无法可靠还原建筑/设备，会提示改用总平面图或带填充的矢量图。
+
+入口代码：`frontend/src/components/Svg3DModal.tsx`、`frontend/src/lib/svg3d.ts`；示例图：`frontend/public/industrial-demo.svg`。
 
 ## 大文件与性能（上限 256MB）
 
@@ -248,13 +266,17 @@ cad2model/
 │       └── demo/DemoDxfFactory.java     # 内置示例图纸生成
 └── frontend/src/
     ├── lib/vector3d.ts          # 3D 网格 → 纯矢量线稿（深度缓冲隐藏线）
+    ├── lib/svg3d.ts             # SVG 总平面 → 工控风格 3D 场景
     ├── App.tsx                  # 布局 / 状态 / 参数与图纸联动
     ├── components/SheetPanel.tsx # 图纸列表 + 拆分方式切换
-    ├── components/Viewer2D.tsx  # Canvas 2D：平移缩放、图层过滤、图纸边框叠加
+    ├── components/Svg3DModal.tsx # SVG → 3D 工控场景工作台
+    ├── components/Viewer2D.tsx  # Canvas 2D：平移缩放、图层过滤、框选
     ├── components/Viewer3D.tsx  # three.js：网格构建、光照、OrbitControls
     ├── components/{UploadPanel,LayerPanel}.tsx
     └── lib/{api,types}.ts
 ```
+
+`frontend/public/industrial-demo.svg` 是 SVG → 3D 的示例厂区总平面。
 
 ## DWG 支持
 

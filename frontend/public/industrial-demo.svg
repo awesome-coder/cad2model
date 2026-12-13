@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 620">
+  <title>工业厂区总平面示例</title>
+  <rect data-role="site" x="20" y="20" width="860" height="580" fill="none" stroke="#1e4d63" stroke-width="2"/>
+  <g data-role="building">
+    <rect id="building-a" x="60" y="60" width="300" height="200" fill="#1b2a3a" stroke="#35c6e8"/>
+    <text x="120" y="160" font-size="20" fill="#d9f6ff">厂房 A · 3F</text>
+  </g>
+  <g data-role="building">
+    <rect id="building-b" x="520" y="60" width="280" height="180" fill="#1b2a3a" stroke="#35c6e8"/>
+    <text x="570" y="150" font-size="20" fill="#d9f6ff">控制楼 · 2F</text>
+  </g>
+  <g data-role="equipment">
+    <circle cx="130" cy="400" r="38" fill="#e08a2e" stroke="#ffd09a"/>
+    <text x="105" y="405" font-size="14" fill="#1b1208">储罐 T-01</text>
+    <circle cx="250" cy="400" r="38" fill="#e08a2e" stroke="#ffd09a"/>
+    <text x="225" y="405" font-size="14" fill="#1b1208">储罐 T-02</text>
+    <rect x="330" y="362" width="100" height="76" fill="#2fc7a5" stroke="#8ff2df"/>
+    <text x="345" y="405" font-size="14" fill="#062b25">泵组 P-01</text>
+    <rect x="470" y="360" width="90" height="80" fill="#2fc7a5" stroke="#8ff2df"/>
+    <text x="482" y="405" font-size="14" fill="#062b25">泵组 P-02</text>
+    <rect x="600" y="350" width="140" height="100" fill="#8aa4b8" stroke="#d5e6ef"/>
+    <text x="630" y="405" font-size="14" fill="#102029">控制柜</text>
+    <rect x="110" y="510" width="120" height="50" fill="#e08a2e" stroke="#ffd09a"/>
+    <rect x="280" y="510" width="120" height="50" fill="#e08a2e" stroke="#ffd09a"/>
+    <rect x="450" y="510" width="120" height="50" fill="#2fc7a5" stroke="#8ff2df"/>
+  </g>
+  <g data-role="pipe">
+    <polyline points="130,440 130,480 330,480 330,440" fill="none" stroke="#35d0ff" stroke-width="6"/>
+    <polyline points="250,440 250,480 470,480 470,440" fill="none" stroke="#35d0ff" stroke-width="6"/>
+    <polyline points="520,480 600,480 600,450" fill="none" stroke="#35d0ff" stroke-width="6"/>
+    <line x1="360" y1="60" x2="360" y2="20" stroke="#35d0ff" stroke-width="4"/>
+    <line x1="660" y1="60" x2="660" y2="20" stroke="#35d0ff" stroke-width="4"/>
+  </g>
+  <g data-role="site">
+    <text x="28" y="44" font-size="18" fill="#35c6e8">INDUSTRIAL SITE · 工控厂区</text>
+    <text x="28" y="600" font-size="12" fill="#4d7a8e">建筑 / 楼层 / 设备 / 管线自动识别</text>
+  </g>
+</svg>

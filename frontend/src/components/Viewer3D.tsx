@@ -10,6 +10,8 @@ interface Props {
   wireframe: boolean
   /** 尚无网格时的占位提示 */
   emptyText?: string
+  /** 是否显示建筑构件配色图例；工控/SVG 场景可关闭 */
+  showLegend?: boolean
 }
 
 interface Bundle {
@@ -35,7 +37,7 @@ function disposeObject(root: THREE.Object3D) {
   })
 }
 
-export default function Viewer3D({ mesh, loading, wireframe, emptyText }: Props) {
+export default function Viewer3D({ mesh, loading, wireframe, emptyText, showLegend = true }: Props) {
   const hostRef = useRef<HTMLDivElement>(null)
   const bundleRef = useRef<Bundle | null>(null)
   const materialRef = useRef<THREE.MeshStandardMaterial | null>(null)
@@ -429,13 +431,13 @@ export default function Viewer3D({ mesh, loading, wireframe, emptyText }: Props)
   return (
     <div className="viewer viewer-3d" ref={hostRef}>
       <div className="viewer-toolbar">
-        <button type="button" title="根据 3D 模型生成彩色纯矢量图（面填充 + 明暗，非图片）" onClick={exportShadedSvg}>
+        <button type="button" className="viewer-text-btn" title="根据 3D 模型生成彩色纯矢量图（面填充 + 明暗，非图片）" onClick={exportShadedSvg}>
           彩绘
         </button>
-        <button type="button" title="根据 3D 模型投影生成纯矢量 2D 线稿 SVG（非 DXF 原始线条）" onClick={exportVectorSvg}>
+        <button type="button" className="viewer-text-btn" title="根据 3D 模型投影生成纯矢量 2D 线稿 SVG（非 DXF 原始线条）" onClick={exportVectorSvg}>
           线稿
         </button>
-        <button type="button" title="导出当前 3D 视图为 SVG（透明背景，仅模型）" onClick={exportSvg}>
+        <button type="button" className="viewer-text-btn" title="导出当前 3D 视图为 SVG（透明背景，仅模型）" onClick={exportSvg}>
           SVG
         </button>
         <button
@@ -448,7 +450,7 @@ export default function Viewer3D({ mesh, loading, wireframe, emptyText }: Props)
           ⤢
         </button>
       </div>
-      {mesh && (
+      {mesh && showLegend && (
         <div className="viewer-legend">
           <span><i style={{ background: '#e8e5de' }} />内墙</span>
           <span><i style={{ background: '#dbd9d1' }} />外墙</span>

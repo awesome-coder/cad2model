@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import LayerPanel from './components/LayerPanel'
 import SheetPanel from './components/SheetPanel'
 import UploadPanel from './components/UploadPanel'
+import Svg3DModal from './components/Svg3DModal'
 import Viewer2D from './components/Viewer2D'
 import Viewer3D from './components/Viewer3D'
 import { exportUrl, fetchMesh, fetchSheets, loadDemo, uploadCad } from './lib/api'
@@ -73,6 +74,7 @@ export default function App() {
   const [progress, setProgress] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [cursor, setCursor] = useState<{ x: number; y: number } | null>(null)
+  const [svg3dOpen, setSvg3dOpen] = useState(false)
 
   // 图纸拆分
   const [sheetBundle, setSheetBundle] = useState<SheetListDto | null>(null)
@@ -310,6 +312,14 @@ export default function App() {
           ))}
         </div>
         <div className="header-actions">
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => setSvg3dOpen(true)}
+            title="上传 SVG 自动生成工控风格 3D（建筑/楼层/设备/管线）"
+          >
+            SVG → 3D
+          </button>
           <button
             type="button"
             className={`btn ${wireframe ? 'active' : ''}`}
@@ -629,8 +639,9 @@ export default function App() {
         </main>
       </div>
 
-      <footer className="statusbar">
-        <span>
+      <Svg3DModal open={svg3dOpen} onClose={() => setSvg3dOpen(false)} />
+
+      <footer className="statusbar">        <span>
           光标 X {cursor ? cursor.x.toFixed(1) : '—'} · Y {cursor ? cursor.y.toFixed(1) : '—'}
           {result ? ` ${result.unitName}` : ''}
         </span>
