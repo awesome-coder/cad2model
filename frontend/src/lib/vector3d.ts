@@ -27,8 +27,114 @@ export function buildVectorSvg(
   width: number,
   height: number,
 ): string {
+  const body = buildVectorPath(mesh, camera, width, height)
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`,
+    '<title>CAD2Model 3D 矢量线稿</title>',
+    `<path d="${body}" fill="none" stroke="#2f3a45" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>`,
+    '</svg>',
+  ].join('\n')
+}
+
+/**
+ * 纯矢量彩色立体图：把 3D 网格的可见三角面按画家算法从远到近填充，
+ * 用面法线做简单明暗，保留 3D 渲染的体块/材质颜色，但不是图片。
+ */
+export function buildShadedVectorSvg(
+  mesh: MeshPayload,
+  camera: THREE.PerspectiveCamera,
+  width: number,
+  height: number,
+): string {
   camera.updateMatrixWorld()
   camera.updateProjectionMatrix()
+
+  const pos = mesh.positions
+  const colors = mesh.colors
+  const indices = mesh.indices
+  const triCount = Math.floor(indices.length / 3)
+  const p = new THREE.Vector4()
+  const a = new THREE.Vector3()
+  const b = new THREE.Vector3()
+  const c = new THREE.Vector3()
+  const ab = new THREE.Vector3()
+  const ac = new THREE.Vector3()
+  const normal = new THREE.Vector3()
+  const light = new THREE.Vector3(0.35, 0.85, 0.45).normalize()
+  const faces: { points: string; fill: string; depth: number }[] = []
+
+  const project = (i: number) => {
+    p.set(pos[i * 3], pos[i * 3 + 2], -pos[i * 3 + 1], 1)
+      .applyMatrix4(camera.matrixWorldInverse)
+      .applyMatrix4(camera.projectionMatrix)
+    if (p.w <= 1e-9) return null
+    return {
+      x: (p.x / p.w * 0.5 + 0.5) * width,
+      y: (-p.y / p.w * 0.5 + 0.5) * height,
+      invW: 1 / p.w,
+    }
+  }
+
+  for (let t = 0; t < triCount; t++) {
+    const ia = indices[t * 3]
+    const ib = indices[t * 3 + 1]
+    const ic = indices[t * 3 + 2]
+    const pa = project(ia)
+    const pb = project(ib)
+    const pc = project(ic)
+    if (!pa || !pb || !pc) continue
+    const area = (pb.x - pa.x) * (pc.y - pa.y) - (pc.x - pa.x) * (pb.y - pa.y)
+    if (Math.abs(area) < 1e-7) continue
+
+    a.set(pos[ia * 3], pos[ia * 3 + 2], -pos[ia * 3 + 1])
+    b.set(pos[ib * 3], pos[ib * 3 + 2], -pos[ib * 3 + 1])
+    c.set(pos[ic * 3], pos[ic * 3 + 2], -pos[ic * 3 + 1])
+    ab.subVectors(b, a)
+    ac.subVectors(c, a)
+    normal.crossVectors(ab, ac)
+    if (normal.lengthSq() < 1e-12) continue
+    normal.normalize()
+    const center = new THREE.Vector3().copy(a).add(b).add(c).multiplyScalar(1 / 3)
+    // 背面剔除：避免墙/楼板的背面在画家算法里覆盖近处表面
+    if (normal.dot(new THREE.Vector3().copy(camera.position).sub(center)) <= 0) continue
+
+    const shade = 0.86 + 0.14 * Math.abs(normal.dot(light))
+    let r = (colors[ia * 3] + colors[ib * 3] + colors[ic * 3]) / 3
+    let g = (colors[ia * 3 + 1] + colors[ib * 3 + 1] + colors[ic * 3 + 1]) / 3
+    let bl = (colors[ia * 3 + 2] + colors[ib * 3 + 2] + colors[ic * 3 + 2]) / 3
+    r = Math.max(0, Math.min(1, r * shade))
+    g = Math.max(0, Math.min(1, g * shade))
+    bl = Math.max(0, Math.min(1, bl * shade))
+    const fill = `rgb(${Math.round(r * 255)},${Math.round(g * 255)},${Math.round(bl * 255)})`
+    const points = `${pa.x.toFixed(1)},${pa.y.toFixed(1)} ${pb.x.toFixed(1)},${pb.y.toFixed(1)} ${pc.x.toFixed(1)},${pc.y.toFixed(1)}`
+    faces.push({ points, fill, depth: (pa.invW + pb.invW + pc.invW) / 3 })
+  }
+
+  // 远的面先画，近的面后画完成遮挡
+  faces.sort((x, y) => x.depth - y.depth)
+  const body = faces
+    .map((f) => `<polygon points="${f.points}" fill="${f.fill}" stroke="${f.fill}" stroke-width="0.45"/>`)
+    .join('')
+  // 彩色面 + 可见轮廓线，避免纯色块缺少立体边界
+  const outline = buildVectorPath(mesh, camera, width, height)
+
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`,
+    '<title>CAD2Model 3D 彩色矢量图</title>',
+    body,
+    `<path d="${outline}" fill="none" stroke="#263039" stroke-width="0.9" stroke-linecap="round" stroke-linejoin="round"/>`,
+    '</svg>',
+  ].join('\n')
+}
+
+function buildVectorPath(
+  mesh: MeshPayload,
+  camera: THREE.PerspectiveCamera,
+  width: number,
+  height: number,
+): string {
 
   const vertexCount = mesh.vertexCount
   const pos = mesh.positions
@@ -239,12 +345,5 @@ export function buildVectorSvg(
     }
   }
 
-  const body = path.join('')
-  return [
-    '<?xml version="1.0" encoding="UTF-8"?>',
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`,
-    '<title>CAD2Model 3D 矢量线稿</title>',
-    `<path d="${body}" fill="none" stroke="#2f3a45" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>`,
-    '</svg>',
-  ].join('\n')
+  return path.join('')
 }

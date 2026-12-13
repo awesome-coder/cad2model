@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import type { MeshPayload } from '../lib/types'
-import { buildVectorSvg } from '../lib/vector3d'
+import { buildShadedVectorSvg, buildVectorSvg } from '../lib/vector3d'
 
 interface Props {
   mesh: MeshPayload | null
@@ -51,6 +51,21 @@ export default function Viewer3D({ mesh, loading, wireframe, emptyText }: Props)
     a.click()
     a.remove()
     setTimeout(() => URL.revokeObjectURL(url), 1500)
+  }
+
+  /** 从 3D 网格投影出彩色纯矢量图（可见面填充 + 明暗，非图片）。 */
+  const exportShadedSvg = () => {
+    const bundle = bundleRef.current
+    if (!bundle || !mesh) return
+    const aspect = bundle.camera.aspect || 1
+    let height = 1000
+    let width = Math.round(height * aspect)
+    if (width > 1400) {
+      width = 1400
+      height = Math.round(width / aspect)
+    }
+    const svg = buildShadedVectorSvg(mesh, bundle.camera, width, height)
+    downloadSvg(svg, 'cad2model-3d-color.svg')
   }
 
   /** 从 3D 网格投影出纯矢量 2D 线稿（轮廓/折角边 + 隐藏线消除）。 */
@@ -414,6 +429,9 @@ export default function Viewer3D({ mesh, loading, wireframe, emptyText }: Props)
   return (
     <div className="viewer viewer-3d" ref={hostRef}>
       <div className="viewer-toolbar">
+        <button type="button" title="根据 3D 模型生成彩色纯矢量图（面填充 + 明暗，非图片）" onClick={exportShadedSvg}>
+          彩绘
+        </button>
         <button type="button" title="根据 3D 模型投影生成纯矢量 2D 线稿 SVG（非 DXF 原始线条）" onClick={exportVectorSvg}>
           线稿
         </button>
