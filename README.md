@@ -128,7 +128,7 @@ SVG 导出会按 `maxWidth` / `maxHeight` 等比缩放到屏幕内（默认 1920
 - **风格**：深蓝背景、青蓝轮廓、橙色设备、钢结构色，沿用 3D 视图的阴影/地面；
 - **交互**：楼层、层高、设备高度可实时调整；可继续用 3D 视图的 `彩绘` / `线稿` / `SVG` 导出。
 
-识别规则是前端启发式：优先看 `data-role="building|equipment|pipe|site"`，再看 `id/class` 中的建筑/设备/管线关键字，最后按闭合面积和尺寸分类。纯线稿 SVG（只有离散线段、没有闭合轮廓）不包含足够语义，无法可靠还原建筑/设备，会提示改用总平面图或带填充的矢量图。
+识别规则是前端启发式：优先看 `data-role="building|equipment|pipe|site"`，再看 `id/class` 中的建筑/设备/管线关键字，最后按闭合面积和尺寸分类。SVG 几何解析使用 **three.js `SVGLoader`**（自动处理 `transform`、`viewBox`、曲线、`<use>`、填充/描边），文字用 DOMParser 单独提取；纯线稿 SVG（只有离散线段、没有闭合轮廓）不包含足够语义，无法可靠还原建筑/设备，会提示改用总平面图或带填充的矢量图。
 
 入口代码：`frontend/src/components/Svg3DModal.tsx`、`frontend/src/lib/svg3d.ts`；示例图：`frontend/public/industrial-demo.svg`。
 
@@ -266,7 +266,7 @@ cad2model/
 │       └── demo/DemoDxfFactory.java     # 内置示例图纸生成
 └── frontend/src/
     ├── lib/vector3d.ts          # 3D 网格 → 纯矢量线稿（深度缓冲隐藏线）
-    ├── lib/svg3d.ts             # SVG 总平面 → 工控风格 3D 场景
+    ├── lib/svg3d.ts             # SVGLoader → 工控风格 3D 场景
     ├── App.tsx                  # 布局 / 状态 / 参数与图纸联动
     ├── components/SheetPanel.tsx # 图纸列表 + 拆分方式切换
     ├── components/Svg3DModal.tsx # SVG → 3D 工控场景工作台

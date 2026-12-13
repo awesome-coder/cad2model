@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { SVGLoader } from 'three/examples/jsm/loaders/SVGLoader.js'
 import type { MeshPayload } from './types'
 
 export interface Svg3DOptions {
@@ -21,7 +22,6 @@ export interface Svg3DResult {
 }
 
 type Pt = [number, number]
-type Mat = [number, number, number, number, number, number]
 
 interface SvgShape {
   points: Pt[]
@@ -34,56 +34,6 @@ interface SvgLabel {
   text: string
   x: number
   y: number
-}
-
-const ID: Mat = [1, 0, 0, 1, 0, 0]
-
-function mul(m: Mat, n: Mat): Mat {
-  return [
-    m[0] * n[0] + m[2] * n[1],
-    m[1] * n[0] + m[3] * n[1],
-    m[0] * n[2] + m[2] * n[3],
-    m[1] * n[2] + m[3] * n[3],
-    m[0] * n[4] + m[2] * n[5] + m[4],
-    m[1] * n[4] + m[3] * n[5] + m[5],
-  ]
-}
-
-function apply(m: Mat, x: number, y: number): Pt {
-  return [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]]
-}
-
-function parseTransform(value: string | null): Mat {
-  if (!value) return ID
-  let m: Mat = ID
-  const re = /([a-zA-Z]+)\s*\(([^)]*)\)/g
-  let match: RegExpExecArray | null
-  while ((match = re.exec(value))) {
-    const args = match[2].split(/[\s,]+/).filter(Boolean).map(Number)
-    const name = match[1].toLowerCase()
-    let next: Mat = ID
-    if (name === 'translate') next = [1, 0, 0, 1, args[0] || 0, args[1] || 0]
-    else if (name === 'scale') next = [args[0] ?? 1, 0, 0, args[1] ?? args[0] ?? 1, 0, 0]
-    else if (name === 'matrix' && args.length >= 6) next = args.slice(0, 6) as Mat
-    else if (name === 'rotate') {
-      const a = (args[0] || 0) * Math.PI / 180
-      const c = Math.cos(a)
-      const s = Math.sin(a)
-      const cx = args[1] || 0
-      const cy = args[2] || 0
-      next = mul(mul([1, 0, 0, 1, cx, cy], [c, s, -s, c, 0, 0]), [1, 0, 0, 1, -cx, -cy])
-    }
-    m = mul(m, next)
-  }
-  return m
-}
-
-function parsePoints(value: string | null, m: Mat): Pt[] {
-  if (!value) return []
-  const nums = value.trim().split(/[\s,]+/).map(Number).filter((n) => Number.isFinite(n))
-  const out: Pt[] = []
-  for (let i = 0; i + 1 < nums.length; i += 2) out.push(apply(m, nums[i], nums[i + 1]))
-  return out
 }
 
 function polygonArea(points: Pt[]): number {
@@ -111,85 +61,6 @@ function pointInPolygon(p: Pt, poly: Pt[]): boolean {
   return inside
 }
 
-function pathShapes(d: string, m: Mat): SvgShape[] {
-  const tokens = d.match(/[MmLlHhVvCcSsQqTtAaZz]|-?\d*\.?\d+(?:e[-+]?\d+)?/gi) || []
-  const shapes: SvgShape[] = []
-  let i = 0
-  let cmd = ''
-  let current: Pt = [0, 0]
-  let start: Pt = [0, 0]
-  let points: Pt[] = []
-  let closed = false
-
-  const push = () => {
-    if (points.length >= 2) shapes.push({ points, closed, role: '', hint: '' })
-    points = []
-    closed = false
-  }
-  const num = () => Number(tokens[i++])
-  const point = (relative: boolean, x: number, y: number): Pt => {
-    const p: Pt = relative ? [current[0] + x, current[1] + y] : [x, y]
-    return apply(m, p[0], p[1])
-  }
-
-  while (i < tokens.length) {
-    const token = tokens[i]
-    if (/^[a-z]$/i.test(token)) {
-      cmd = token
-      i++
-      if (cmd === 'z' || cmd === 'Z') {
-        closed = true
-        push()
-        current = start
-        cmd = ''
-        continue
-      }
-    } else if (!cmd) {
-      i++
-      continue
-    }
-    const rel = cmd === cmd.toLowerCase()
-    const c = cmd.toUpperCase()
-    if (c === 'M') {
-      const x = num()
-      const y = num()
-      push()
-      current = point(rel, x, y)
-      start = current
-      points = [current]
-    } else if (c === 'L') {
-      const x = num()
-      const y = num()
-      current = point(rel, x, y)
-      points.push(current)
-    } else if (c === 'H') {
-      const x = num()
-      current = apply(m, rel ? current[0] + x : x, current[1])
-      points.push(current)
-    } else if (c === 'V') {
-      const y = num()
-      current = apply(m, current[0], rel ? current[1] + y : y)
-      points.push(current)
-    } else if (c === 'C' || c === 'S' || c === 'Q' || c === 'T' || c === 'A') {
-      // 对工业示意图里的曲线/圆弧，取终点做折线近似
-      const take = c === 'C' ? 6 : c === 'S' || c === 'Q' ? 4 : c === 'T' ? 2 : 7
-      let x = current[0]
-      let y = current[1]
-      for (let k = 0; k < take; k++) {
-        const v = num()
-        if (k === take - 2) x = v
-        if (k === take - 1) y = v
-      }
-      current = point(rel, x, y)
-      points.push(current)
-    } else {
-      i++
-    }
-  }
-  push()
-  return shapes
-}
-
 function roleHint(text: string): string {
   const s = text.toLowerCase()
   if (/building|建筑|厂房|车间|仓库|办公楼|控制楼|楼栋|主楼/.test(s)) return 'building'
@@ -199,82 +70,77 @@ function roleHint(text: string): string {
   return ''
 }
 
+function elementHint(node: Element): string {
+  const parts: string[] = []
+  let el: Element | null = node
+  for (let depth = 0; depth < 8 && el; depth++, el = el.parentElement) {
+    parts.push(el.getAttribute('data-role') || '', el.id || '', el.getAttribute('class') || '')
+  }
+  return parts.join(' ').toLowerCase()
+}
+
 function parseSvg(text: string): { shapes: SvgShape[]; labels: SvgLabel[]; hasImage: boolean } {
   const doc = new DOMParser().parseFromString(text, 'image/svg+xml')
   if (doc.querySelector('parsererror')) throw new Error('SVG 文件格式错误，无法解析')
-  const root = doc.documentElement
-  if (!root || root.tagName.toLowerCase() !== 'svg') throw new Error('不是有效的 SVG 文件')
-  const shapes: SvgShape[] = []
+  if (!doc.documentElement || doc.documentElement.tagName.toLowerCase() !== 'svg') {
+    throw new Error('不是有效的 SVG 文件')
+  }
   const labels: SvgLabel[] = []
-  const hasImage = Boolean(root.querySelector('image'))
-
-  const walk = (el: Element, parent: Mat, parentHint: string) => {
-    const tag = el.tagName.toLowerCase()
-    if (tag === 'defs' || tag === 'clippath' || tag === 'mask' || tag === 'symbol') return
-    const hint = `${parentHint} ${el.getAttribute('data-role') || ''} ${el.id || ''} ${el.getAttribute('class') || ''}`.toLowerCase()
-    const m = mul(parent, parseTransform(el.getAttribute('transform')))
-    if (tag === 'g' || tag === 'svg') {
-      for (const child of Array.from(el.children)) walk(child, m, hint)
-      return
-    }
-    if (tag === 'text') {
-      const t = (el.textContent || '').replace(/\s+/g, ' ').trim()
-      if (t) {
-        const p = apply(m, Number(el.getAttribute('x') || 0), Number(el.getAttribute('y') || 0))
-        labels.push({ text: t, x: p[0], y: p[1] })
-      }
-      return
-    }
-    let pts: Pt[] = []
-    let closed = false
-    if (tag === 'rect') {
-      const x = Number(el.getAttribute('x') || 0)
-      const y = Number(el.getAttribute('y') || 0)
-      const w = Number(el.getAttribute('width') || 0)
-      const h = Number(el.getAttribute('height') || 0)
-      if (w > 0 && h > 0) {
-        pts = [
-          apply(m, x, y), apply(m, x + w, y),
-          apply(m, x + w, y + h), apply(m, x, y + h),
-        ]
-        closed = true
-      }
-    } else if (tag === 'polygon' || tag === 'polyline') {
-      pts = parsePoints(el.getAttribute('points'), m)
-      closed = tag === 'polygon'
-    } else if (tag === 'line') {
-      const x1 = Number(el.getAttribute('x1') || 0)
-      const y1 = Number(el.getAttribute('y1') || 0)
-      const x2 = Number(el.getAttribute('x2') || 0)
-      const y2 = Number(el.getAttribute('y2') || 0)
-      pts = [apply(m, x1, y1), apply(m, x2, y2)]
-    } else if (tag === 'circle' || tag === 'ellipse') {
-      const cx = Number(el.getAttribute('cx') || 0)
-      const cy = Number(el.getAttribute('cy') || 0)
-      const rx = tag === 'circle' ? Number(el.getAttribute('r') || 0) : Number(el.getAttribute('rx') || 0)
-      const ry = tag === 'circle' ? rx : Number(el.getAttribute('ry') || 0)
-      if (rx > 0 && ry > 0) {
-        for (let k = 0; k < 28; k++) {
-          const a = Math.PI * 2 * k / 28
-          pts.push(apply(m, cx + Math.cos(a) * rx, cy + Math.sin(a) * ry))
-        }
-        closed = true
-      }
-    } else if (tag === 'path') {
-      const subs = pathShapes(el.getAttribute('d') || '', m)
-      for (const s of subs) {
-        s.role = roleHint(hint)
-        s.hint = hint
-        if (s.points.length >= 2) shapes.push(s)
-      }
-      return
-    }
-    if (pts.length >= 2) {
-      shapes.push({ points: pts, closed, role: roleHint(hint), hint })
+  for (const el of Array.from(doc.querySelectorAll('text'))) {
+    const t = (el.textContent || '').replace(/\s+/g, ' ').trim()
+    if (t) {
+      labels.push({
+        text: t,
+        x: Number(el.getAttribute('x') || 0),
+        y: Number(el.getAttribute('y') || 0),
+      })
     }
   }
-  walk(root, ID, '')
-  return { shapes, labels, hasImage }
+
+  let data: ReturnType<SVGLoader['parse']>
+  try {
+    data = new SVGLoader().parse(text)
+  } catch (e) {
+    throw new Error(`SVGLoader 解析失败：${(e as Error).message}`)
+  }
+  if (!data.paths.length) {
+    throw new Error(doc.querySelector('image')
+      ? '这个 SVG 是内嵌图片，请使用矢量 SVG（例如本项目的「线稿」/「彩绘」导出）'
+      : 'SVGLoader 没有读到可用路径，请确认文件包含 rect / polygon / path 等矢量元素')
+  }
+
+  const shapes: SvgShape[] = []
+  const closedTags = new Set(['rect', 'polygon', 'circle', 'ellipse'])
+  for (const path of data.paths) {
+    const node = (path.userData?.node || null) as Element | null
+    if (!node) continue
+    const tag = node.tagName.toLowerCase()
+    const hint = elementHint(node)
+    const role = roleHint(hint)
+    const d = tag === 'path' ? node.getAttribute('d') || '' : ''
+    const closedPath = closedTags.has(tag) || path.subPaths.some((p) => p.autoClose) || /z/i.test(d)
+
+    if (closedPath) {
+      let outlines: Pt[][] = []
+      try {
+        outlines = path.toShapes(false).map((shape) => shape.getPoints(16).map((v) => [v.x, v.y] as Pt))
+      } catch {
+        outlines = []
+      }
+      if (!outlines.length) {
+        outlines = path.subPaths.map((sub) => sub.getPoints(16).map((v) => [v.x, v.y] as Pt))
+      }
+      for (const pts of outlines) {
+        if (pts.length >= 3) shapes.push({ points: pts, closed: true, role, hint })
+      }
+    } else {
+      for (const sub of path.subPaths) {
+        const pts = sub.getPoints(16).map((v) => [v.x, v.y] as Pt)
+        if (pts.length >= 2) shapes.push({ points: pts, closed: false, role, hint })
+      }
+    }
+  }
+  return { shapes, labels, hasImage: Boolean(doc.querySelector('image')) }
 }
 
 function inferFloors(label: string): number | null {
